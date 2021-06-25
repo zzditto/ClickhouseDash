@@ -32,15 +32,10 @@ from apps.ch_show_query import layout as center_query_layout
 layout = html.Div([
     dbc.Row([
         dbc.Col([
-            html.H6(html.B("数据库连接信息")),
             left_info_ch_layout
-        ], width=2),
+        ], width=3),
         dbc.Col([
-            html.P('中间'),
             center_query_layout
-        ], width=8),
-        dbc.Col([
-            html.P("右边")
-        ], width=2)
+        ], width=9),
     ], style={"margin-top": "10px"}),
 ])

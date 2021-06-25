@@ -15,3 +15,6 @@ class Constant(object):
 
     # 项目名称
     CLICKHOUSE_DASH = "clickhouse_dash"
+
+    # 配置文件名称
+    CLICKHOUSE_DASH_2 = "clickhouse_dash_2"

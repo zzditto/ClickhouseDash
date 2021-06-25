@@ -37,7 +37,7 @@ obj_util_ch = UtilClickHouse()
 # 获取logging，config，project_path
 path_project = obj_util_basic.func_project_path()
 logger = obj_util_basic.func_logging(file_name)
-config = obj_util_basic.func_conf()
+config = obj_util_basic.func_conf(obj_const.CLICKHOUSE_DASH)
 # 获取ch参数
 host = config.get("CLICKHOUSE", "host")
 port = config.getint("CLICKHOUSE", "port")
@@ -48,9 +48,6 @@ send_receive_timeout = config.getint("CLICKHOUSE", "send_receive_timeout")
 
 # 获取clickhouse 连接
 client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=password, database=database)
-
-# 获取ini配置文件的值，作为默认值填充
-
 
 # 数据库连接信息 表单
 host = dbc.FormGroup([
@@ -69,7 +66,7 @@ user = dbc.FormGroup([
 ], row=True)
 password = dbc.FormGroup([
     dbc.Label("Password", width=4),
-    dbc.Col(dbc.Input(type='text', value=password, id="password_connect"), width=8)
+    dbc.Col(dbc.Input(type='password', value=password, id="password_connect"), width=8)
 ], row=True)
 database = dbc.FormGroup([
     dbc.Label("DataBase", width=4),
@@ -77,46 +74,35 @@ database = dbc.FormGroup([
 ], row=True)
 
 button_clear_submit = dbc.FormGroup([
-    dbc.Col(),
-    dbc.Col(dbc.Button("确认", color="primary", id="submit_connect"))
+    dbc.Col(dbc.Button("确认", color="primary", id="submit_connect", style={"width": "100%"}), style={"text-align": "right"})
 ], row=True)
 
+# 主视图
 layout = html.Div([
+    html.H6(html.B("数据库连接信息")),
     html.Hr(),
     dbc.Form(children=[host, port, user, password, database, button_clear_submit]),
     dbc.Alert(id="alert_connect", children="", color="", duration=3000, is_open=True, ),
 
-    html.P("数据库信息"),
+    html.H6(html.B("DataBases")),
+    dbc.ListGroup(children="", id="list_group_dbs"),
 
-    dbc.ListGroup(
-        [
-            dbc.ListGroupItemHeading("DataBases"),
-            dbc.ListGroupItem("Item 1"),
-            dbc.ListGroupItem("Item 2"),
-            dbc.ListGroupItem("Item 3"),
-        ]
-    ),
-    html.P(),
-    dbc.ListGroup(
-        [
-            dbc.ListGroupItemHeading("Tables"),
-            dbc.ListGroupItem("Item 1"),
-            dbc.ListGroupItem("Item 2"),
-            dbc.ListGroupItem("Item 3"),
-        ]
-    ),
+    html.H6(html.B("Tables"), style={"margin-top": "20px"}),
+    dbc.ListGroup(children="", id="list_group_tables"),
+
 ])
 
 
 # 数据处理
-
-
 # 左边部分，显示数据库信息和表信息
 # 数据库连接信息，有默认值，也可以修改连接数据，每次修改提交之后，应该判断是否正确，如果错误，则alert，如果正确，则将正确的结果写入ini配置文件中
+# 数据库和表信息应该在提交了连接信息之后更新，
 @app.callback(
     Output("alert_connect", "children"),
     Output("alert_connect", "color"),
     Output("alert_connect", "is_open"),
+    Output("list_group_dbs", "children"),
+    Output("list_group_tables", "children"),
     Input("submit_connect", "n_clicks"),
     State("host_connect", "value"),
     State("port_connect", "value"),
@@ -140,6 +126,9 @@ def func_form_connect(submit_connect, host_connect, port_connect, name_connect, 
     """
     logger.info(f"{host_connect}, {port_connect}, {name_connect}, {password_connect}, {database_connect}, {submit_connect}")
 
+    lst_return_dbs = []
+    lst_return_tables = []
+
     # 连接ch判断，是否能够连接
     try:
         client = obj_util_ch.func_client(host=host_connect, port=port_connect, user=name_connect, password=password_connect, database=database_connect)
@@ -160,17 +149,24 @@ def func_form_connect(submit_connect, host_connect, port_connect, name_connect, 
         with open(file_config, mode="w", encoding="utf-8") as config_file:
             config.write(config_file)
 
+        # 数据库和表信息
+        lst_dbs = client.execute("show databases;")
+        lst_tables = client.execute("show tables;")
+
+        for db in lst_dbs:
+            lst_return_dbs.append(dbc.ListGroupItem(db))
+
+        for table in lst_tables:
+            lst_return_tables.append(dbc.ListGroupItem(table))
+
         # 返回alert数据
         if submit_connect:
-            return "连接成功", "success", not is_open
-        return "连接成功", "success", is_open
-    except errors.ServerException as se:
-        logger.error("登录失败，连接信息错误")
-        if submit_connect:
-            return "连接失败", "warning", not is_open
-        return "连接失败", "warning", is_open
+            return "连接成功..", "success", not is_open, lst_return_dbs, lst_return_tables
+        return "连接成功..", "success", is_open, lst_return_dbs, lst_return_tables
     except Exception as e:
-        logger.error("登录错误")
+        # 主要是捕获此异常errors.ServerException，表示连接失败
+        logger.error("连接失败")
+        logger.error(e)
         if submit_connect:
-            return "未知错误", "warning", not is_open
-        return "未知错误", "warning", is_open
+            return "连接失败..", "danger", not is_open, lst_return_dbs, lst_return_tables
+        return "连接失败..", "danger", is_open, lst_return_dbs, lst_return_tables

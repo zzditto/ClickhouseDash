@@ -37,12 +37,12 @@ class UtilBasic(object):
             return PurePosixPath(path)
 
     @classmethod
-    def func_conf(cls):
+    def func_conf(cls, name_config):
         """
         获取 clickhouse_dash模块配置文件
         :return:
         """
-        path_conf_file = cls.func_project_path().joinpath(cls.obj_const.CONF, cls.obj_const.CLICKHOUSE_DASH + ".ini")
+        path_conf_file = cls.func_project_path().joinpath(cls.obj_const.CONF, name_config + ".ini")
         obj_config = ConfigParser()
         obj_config.read(path_conf_file.__str__(), encoding='utf-8')
         return obj_config

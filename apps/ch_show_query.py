@@ -25,7 +25,40 @@ from utils.constant import Constant
 from utils.util_basic import UtilBasic
 from utils.util_clickhouse import UtilClickHouse
 
+# 基本参数
+# file_name
+file_name = os.path.basename(__file__).split(".")[0]
+
+# 获取工具类对象
+obj_const = Constant()
+obj_util_basic = UtilBasic()
+obj_util_ch = UtilClickHouse()
+
+# 获取logging，config，project_path
+path_project = obj_util_basic.func_project_path()
+logger = obj_util_basic.func_logging(file_name)
+config = obj_util_basic.func_conf(obj_const.CLICKHOUSE_DASH)
+config_2 = obj_util_basic.func_conf(obj_const.CLICKHOUSE_DASH_2)
+
+# 获取ch参数
+host = config.get("CLICKHOUSE", "host")
+port = config.getint("CLICKHOUSE", "port")
+user = config.get("CLICKHOUSE", "user")
+password = config.get("CLICKHOUSE", "password")
+database = config.get("CLICKHOUSE", "database")
+send_receive_timeout = config.getint("CLICKHOUSE", "send_receive_timeout")
+
+# 获取限制条数
+flag_num = config_2.getint("OTHER", "flag_num")
+
+# 获取clickhouse 连接
+client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=password, database=database)
+
+# 主视图
 layout = html.Div([
+    # alert
+    dbc.Alert(id="alert_query", children="", color="", duration=3000, is_open=True),
+
     # sql模块
     html.H4([dbc.Badge("SQL", className="ml-1", pill=True, color="primary")]),
     dcc.Textarea(
@@ -63,11 +96,11 @@ layout = html.Div([
             ),
         ], width=2),
         dbc.Col([
-            dbc.Button("清除SQL和参数", outline=True, color="primary", className="mr-1"),
-            dbc.Button("  查询  ", outline=True, color="primary", className="mr-1", id="query", type="submit"),
+            dbc.Button("清除输入", outline=True, color="primary", className="mr-1"),
+            dbc.Button("查询结果", outline=True, color="primary", className="mr-1", id="query", type="submit"),
             dbc.Button("结果导出", outline=True, color="primary", className="mr-1"),
-        ])
-    ], align="center"),
+        ], width=10)
+    ], align="center", style={"text-align": "right"}),
     html.Br(),
 
     # 数据展示区域
@@ -79,58 +112,58 @@ layout = html.Div([
     )
 ])
 
+
 # 数据处理
-# 基本参数
-# file_name
-file_name = os.path.basename(__file__).split(".")[0]
-
-# 获取工具类对象
-obj_util_basic = UtilBasic()
-obj_util_ch = UtilClickHouse()
-
-# 获取logging，config，project_path
-path_project = obj_util_basic.func_project_path()
-logger = obj_util_basic.func_logging(file_name)
-config = obj_util_basic.func_conf()
-
-# 获取ch参数
-host = config.get("CLICKHOUSE", "host")
-port = config.getint("CLICKHOUSE", "port")
-user = config.get("CLICKHOUSE", "user")
-password = config.get("CLICKHOUSE", "password")
-database = config.get("CLICKHOUSE", "database")
-send_receive_timeout = config.getint("CLICKHOUSE", "send_receive_timeout")
-
-# 获取clickhouse 连接
-client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=password, database=database)
 
 
 # sql 区域，获取输入的sql，查询clickhouse数据，返回df
 @app.callback(
     Output("table_query_result", "columns"),
     Output("table_query_result", "data"),
+    Output("alert_query", "children"),
+    Output("alert_query", "color"),
+    Output("alert_query", "is_open"),
     Input("query", "n_clicks"),
-    State("textarea_sql", "value")
+    State("textarea_sql", "value"),
+    State("alert_query", "is_open")
 )
-def func_query_ch(n_clicks, textarea_sql):
+def func_query_ch(n_clicks, textarea_sql, is_open):
     """
     根据sql或者选择的条件，查询ch，并返回数据
+    :param is_open:
     :param n_clicks:
     :param textarea_sql:
     :return:
     """
     logger.info(f"查询按钮点击次数：{n_clicks}")
-    logger.info(textarea_sql)
+
+    return_columns = []
+    return_data = []
     if textarea_sql is not None:
         logger.info("使用SQL类型查询")
-        lst_ch_result = client_ch.execute(textarea_sql)
-        logger.info(f"查询结果 (部分)：{lst_ch_result[0:3]}")
-        df_ch_result = pd.DataFrame(lst_ch_result)
-        return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
-        return_data = df_ch_result.to_dict("records")
+        try:
+            if "limit" not in textarea_sql:
+                textarea_sql = str(textarea_sql).replace(";", "") + " limit " + str(flag_num)
+            logger.info(f"SQL: {textarea_sql}")
+            lst_ch_result = client_ch.execute(textarea_sql)
+            if len(lst_ch_result) > flag_num:
+                df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
+            else:
+                df_ch_result = pd.DataFrame(lst_ch_result)
+            return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
+            return_data = df_ch_result.to_dict("records")
+            if n_clicks:
+                return return_columns, return_data, "查询成功", "success", not is_open
+            return return_columns, return_data, "查询成功", "success", is_open,
+        except Exception as e:
+            logger.error("sql语句错误")
+            logger.error(e)
+            if n_clicks:
+                return return_columns, return_data, "查询失败", "danger", not is_open
+            return return_columns, return_data, "查询失败", "danger", is_open
     else:
         logger.info("使用参数类型查询")
         return_columns = None
         return_data = None
 
-    return return_columns, return_data
+        return return_columns, return_data, "", "", is_open,
