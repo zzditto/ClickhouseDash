@@ -27,7 +27,7 @@ def init_data():
     host = 'localhost'  # 服务器地址
     port = 9000  # 端口
     user = 'zz'  # 用户名
-    password = '123456'  # 密码
+    password = '12345'  # 密码
     database = 'ch_test'  # 数据库
     send_receive_timeout = 5  # 超时时间
     client = Client(host=host, port=port, user=user, password=password, database=database, send_receive_timeout=send_receive_timeout)
