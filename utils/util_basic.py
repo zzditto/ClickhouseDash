@@ -32,6 +32,8 @@ class UtilBasic(object):
             hostname = socket.gethostname()
             if hostname == "M2-SH1":
                 path = "/home/omnivoice/lwz/clickhouse_dash"
+            elif hostname == "zzditto-aliyun":
+                path = "/home/zz/project/clickhouse_dash"
             else:
                 raise ValueError("当前程序只在本地和160上运行")
             return PurePosixPath(path)
