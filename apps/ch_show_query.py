@@ -58,13 +58,15 @@ client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=pa
 layout = html.Div([
     # alert
     dbc.Alert(id="alert_query", children="", color="", duration=3000, is_open=True),
+    dbc.Alert(id="alert_query_2", children="", color="", duration=3000, is_open=True),
 
     # sql模块
     html.H4([dbc.Badge("SQL", className="ml-1", pill=True, color="primary")]),
-    dcc.Textarea(
-        id='textarea_sql',
-        style={'width': '100%', 'height': 100},
-    ),
+    # dcc.Textarea(
+    #     id='textarea_sql',
+    #     style={'width': '100%', 'height': 100},
+    # ),
+    dbc.Textarea(className="mb-3", placeholder="请输入sql", id='textarea_sql', style={'width': '100%', 'height': 100}, bs_size="md"),
     html.Hr(),
 
     # 选择模块
@@ -72,15 +74,143 @@ layout = html.Div([
     dbc.Row([
         dbc.Col([
             dcc.Dropdown(
-                id="params_database"
-            ),
-        ]),
+                options=[
+                    {'label': 'New York City', 'value': 'NYC'},
+                    {'label': 'Montreal', 'value': 'MTL'},
+                    {'label': 'San Francisco', 'value': 'SF'}
+                ],
+                placeholder="数据表",
+            )
+        ], width=3),
         dbc.Col([
             dcc.Dropdown(
-                id="params_table"
-            ),
+                options=[
+                    {'label': 'New York City', 'value': 'NYC'},
+                    {'label': 'Montreal', 'value': 'MTL'},
+                    {'label': 'San Francisco', 'value': 'SF'}
+                ],
+                placeholder="字段选择",
+                multi=True
+            )
         ]),
     ]),
+    dbc.Card([
+        dbc.CardHeader("条件选择"),
+        dbc.CardBody([
+            html.Div([
+                dbc.Row([
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="字段",
+                        )
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="条件",
+                        )
+                    ]),
+                    dbc.Col([
+                        dbc.Input(type="text", bs_size="lg", ),
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            id="dd_and_or",
+                            options=[
+                                {'label': 'and', 'value': "and"},
+                                {'label': 'or', 'value': "or"},
+                            ],
+                            placeholder="与或",
+                        )
+                    ], width=2),
+                ], align="center"),
+            ]),
+
+            html.Div([
+                dbc.Row([
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="字段",
+                        )
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="条件",
+                        )
+                    ]),
+                    dbc.Col([
+                        dbc.Input(type="text", bs_size="lg", ),
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'and', 'value': 'and'},
+                                {'label': 'or', 'value': 'or'},
+                            ],
+                            placeholder="与或",
+                        )
+                    ], width=2),
+                ], align="center"),
+            ], style={"margin-top": "5px"}),
+            html.Div([
+                dbc.Row([
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="字段",
+                        )
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'New York City', 'value': 'NYC'},
+                                {'label': 'Montreal', 'value': 'MTL'},
+                                {'label': 'San Francisco', 'value': 'SF'}
+                            ],
+                            placeholder="条件",
+                        )
+                    ]),
+                    dbc.Col([
+                        dbc.Input(type="text", bs_size="lg", ),
+                    ]),
+                    dbc.Col([
+                        dcc.Dropdown(
+                            options=[
+                                {'label': 'and', 'value': 'and'},
+                                {'label': 'or', 'value': 'or'},
+                            ],
+                            placeholder="与或",
+                        )
+                    ], width=2),
+                ], align="center"),
+            ], style={"margin-top": "5px"}, id="condition_3", hidden=True),
+
+        ])
+    ], style={"margin-top": "10px"}),
+
     html.Hr(),
 
     # 按钮区域
@@ -167,3 +297,18 @@ def func_query_ch(n_clicks, textarea_sql, is_open):
         return_data = None
 
         return return_columns, return_data, "", "", is_open,
+
+
+@app.callback(
+    Output("alert_query_2", "children"),
+    Output("alert_query_2", "color"),
+    Output("alert_query_2", "is_open"),
+    Output("condition_3", "hidden"),
+    Input("dd_and_or", "value"),
+    State("alert_query_2", "is_open"),
+)
+def test(value, is_open):
+    print(value)
+    if value:
+        return value, "danger", not is_open, False
+    return value, "danger", is_open, True
