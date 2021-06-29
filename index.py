@@ -17,7 +17,7 @@ from apps import ch_show
 # 导航栏值
 nav = dbc.Nav([
     dbc.NavLink("Data", href="/apps/ch_show", active="partial"),
-    dbc.NavLink("History", href="/apps/ch_history", active="partial"),
+    # dbc.NavLink("History", href="/apps/ch_history", active="partial"),
 ])
 
 # 导航栏布局
@@ -61,8 +61,8 @@ def toggle_navbar_collapse(n, is_open):
 def display_page(pathname):
     if pathname == "/apps/ch_show":
         return ch_show.layout
-    elif pathname == "/apps/ch_history":
-        return ch_show.layout
+    # elif pathname == "/apps/ch_history":
+    #     return ch_show.layout
     else:
         return ch_show.layout
 
