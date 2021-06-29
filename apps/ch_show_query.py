@@ -241,9 +241,8 @@ layout = html.Div([
     html.Div([
         dash_table.DataTable(
             id="table_query_result",
-            # page_size=10,
-            # sort_action='native',
-            # filter_action='native'
+            page_size=10,
+            sort_action='native',
             fixed_rows={'headers': True},
             filter_action='native',
             style_table={
