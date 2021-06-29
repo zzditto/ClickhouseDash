@@ -27,7 +27,7 @@ def init_data():
     host = 'localhost'  # 服务器地址
     port = 9000  # 端口
     user = 'zz'  # 用户名
-    password = '12345'  # 密码
+    password = '123456'  # 密码
     database = 'ch_test'  # 数据库
     send_receive_timeout = 5  # 超时时间
     client = Client(host=host, port=port, user=user, password=password, database=database, send_receive_timeout=send_receive_timeout)
@@ -38,8 +38,17 @@ def init_data():
 
     # 将结果转换为 df
     df = pd.DataFrame(result_bilibili_unicom)
-
     print(df.head())
+
+    # 获取columns
+    result_columns = client.execute("select distinct name from system.columns where database='ch_test' and table='mysql_196'")
+    df1 = pd.DataFrame(result_columns)
+    lst_columns = df1.loc[:, 0].values.tolist()
+    print(df1.head())
+
+    lst_columns_2 = [{"label": i, "value": i} for i in lst_columns]
+
+    print(lst_columns_2)
     return df
 
 

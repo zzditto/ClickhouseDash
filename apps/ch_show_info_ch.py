@@ -74,7 +74,7 @@ database = dbc.FormGroup([
 ], row=True)
 
 button_clear_submit = dbc.FormGroup([
-    dbc.Col(dbc.Button("确认", color="primary", id="submit_connect", style={"width": "100%"}), style={"text-align": "right"})
+    dbc.Col(dbc.Button("确认", color="primary", id="submit_connect", style={"width": "100%"}), style={"textAlign": "right"})
 ], row=True)
 
 # 主视图
@@ -87,7 +87,7 @@ layout = html.Div([
     html.H6(html.B("DataBases")),
     dbc.ListGroup(children="", id="list_group_dbs"),
 
-    html.H6(html.B("Tables"), style={"margin-top": "20px"}),
+    html.H6(html.B("Tables"), style={"marginTop": "20px"}),
     dbc.ListGroup(children="", id="list_group_tables"),
 
 ])

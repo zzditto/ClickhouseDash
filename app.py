@@ -10,5 +10,5 @@ import dash_bootstrap_components as dbc
 
 radio_group_css = r"./assets/radio_group.css"
 
-app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, radio_group_css], suppress_callback_exceptions=True)
+app = dash.Dash(__name__, external_stylesheets=[dbc.themes.BOOTSTRAP, radio_group_css], suppress_callback_exceptions=True, prevent_initial_callbacks=True)
 server = app.server

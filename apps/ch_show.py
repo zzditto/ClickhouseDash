@@ -37,5 +37,5 @@ layout = html.Div([
         dbc.Col([
             center_query_layout
         ], width=9),
-    ], style={"margin-top": "10px"}),
+    ], style={"marginTop": "10px"}),
 ])
