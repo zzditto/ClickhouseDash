@@ -49,18 +49,17 @@ def init_data():
     lst_columns_2 = [{"label": i, "value": i} for i in lst_columns]
 
     print(lst_columns_2)
+    return df
 
 
+df_bilibili_unicom = init_data()
+fig = px.line(data_frame=df_bilibili_unicom, x=2, y=1)
 
-init_data()
-# df_bilibili_unicom = init_data()
-# fig = px.line(data_frame=df_bilibili_unicom, x=2, y=1)
-#
-# # layout
-# layout = html.Div([
-#     html.Div("bilibili 数据"),
-#     dcc.Graph(
-#         id='gra',
-#         figure=fig
-#     )
-# ])
+# layout
+layout = html.Div([
+    html.Div("bilibili 数据"),
+    dcc.Graph(
+        id='gra',
+        figure=fig
+    )
+])

@@ -5,6 +5,7 @@
 @Description: 中间部分，数据查询和展示部分
 """
 import json
+import dash
 import os
 from datetime import datetime, timedelta
 
@@ -21,6 +22,7 @@ from clickhouse_driver import Client
 from app import app
 from pathlib import PurePath
 import configparser
+
 from utils.constant import Constant
 from utils.util_basic import UtilBasic
 from utils.util_clickhouse import UtilClickHouse
@@ -224,20 +226,37 @@ layout = html.Div([
             ),
         ], width=2),
         dbc.Col([
-            dbc.Button("清除输入", outline=True, color="primary", className="mr-1"),
+            dbc.Button("清除输入", outline=True, color="primary", className="mr-1", id="clear"),
             dbc.Button("查询结果", outline=True, color="primary", className="mr-1", id="query", type="submit"),
-            dbc.Button("结果导出", outline=True, color="primary", className="mr-1"),
+            html.Span([
+                dbc.Button("结果导出", outline=True, color="primary", className="mr-1", id="button_download"),
+                dcc.Download(id="download_result")
+            ])
+
         ], width=10)
     ], align="center", style={"textAlign": "right"}),
     html.Br(),
 
     # 数据展示区域
-    dash_table.DataTable(
-        id="table_query_result",
-        page_size=10,
-        sort_action='native',
-        filter_action='native'
-    )
+    html.Div([
+        dash_table.DataTable(
+            id="table_query_result",
+            # page_size=10,
+            # sort_action='native',
+            # filter_action='native'
+            fixed_rows={'headers': True},
+            filter_action='native',
+            style_table={
+                'height': 500,
+            },
+            style_data={
+                'width': '150px', 'minWidth': '150px', 'maxWidth': '150px',
+                'overflow': 'hidden',
+                'textOverflow': 'ellipsis',
+            }
+        )
+    ])
+
 ])
 
 
@@ -309,11 +328,9 @@ def func_query_ch(n_clicks, textarea_sql, is_open, flag_sql_choice, dd_tables, d
                     df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
                 else:
                     df_ch_result = pd.DataFrame(lst_ch_result)
-                return_columns = re.search(pattern="select(.+)from", string=textarea_sql)
-                return_columns = (return_columns.group().replace("select", "").replace("from", "")).split(",")
-                return_columns = [{"name": i, "id": i} for i in return_columns]
-                logger.info(return_columns)
+                return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
                 return_data = df_ch_result.to_dict("records")
+
                 if n_clicks:
                     return return_columns, return_data, "查询成功", "success", not is_open
                 return return_columns, return_data, "查询成功", "success", is_open,
@@ -350,32 +367,20 @@ def func_query_ch(n_clicks, textarea_sql, is_open, flag_sql_choice, dd_tables, d
                 logger.info(f"参数选择sql：{sql_result}")
 
                 try:
-                    if flag_sql_choice == r"*":
-                        database_use = config.get("CLICKHOUSE", "database")
-                        result_columns = client_ch.execute(f"select distinct name from system.columns where database='{database_use}' and table='{dd_tables}'")
-                        df = pd.DataFrame(result_columns)
-                        lst_columns = df.loc[:, 0].values.tolist()
-                        return_columns = [{"name": i, "id": i} for i in lst_columns]
-                        return_data = df.to_dict("records")
-                        if n_clicks:
-                            return return_columns, return_data, "查询成功", "success", not is_open
-                        return return_columns, return_data, "查询成功", "success", is_open,
-                    else:
-                        if "limit" not in sql_result:
-                            sql_result = str(sql_result).replace(";", "") + " limit " + str(flag_num)
-                        lst_ch_result = client_ch.execute(sql_result)
-                        if len(lst_ch_result) > flag_num:
-                            df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
-                        else:
-                            df_ch_result = pd.DataFrame(lst_ch_result)
-                        re_return_columns = re.search(pattern="select(.+)from", string=sql_result)
-                        lst_return_columns = (re_return_columns.group().replace("select", "").replace("from", "")).replace(" ", "").split(",")
-                        return_columns = [{"name": i, "id": i} for i in lst_return_columns]
-                        return_data = df_ch_result.to_dict("records")
 
-                        if n_clicks:
-                            return return_columns, return_data, "查询成功", "success", not is_open
-                        return return_columns, return_data, "查询成功", "success", is_open,
+                    if "limit" not in sql_result:
+                        sql_result = str(sql_result).replace(";", "") + " limit " + str(flag_num)
+                    lst_ch_result = client_ch.execute(sql_result)
+                    if len(lst_ch_result) > flag_num:
+                        df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
+                    else:
+                        df_ch_result = pd.DataFrame(lst_ch_result)
+                    return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
+                    return_data = df_ch_result.to_dict("records")
+
+                    if n_clicks:
+                        return return_columns, return_data, "查询成功", "success", not is_open
+                    return return_columns, return_data, "查询成功", "success", is_open,
                 except Exception as e:
                     logger.error("sql语句错误")
                     logger.error(e)
@@ -439,3 +444,51 @@ def func_get_columns(value):
         return lst_tmp_1, [{"label": i, "value": i} for i in lst_columns], [{"label": i, "value": i} for i in lst_columns], [{"label": i, "value": i} for i in lst_columns]
     else:
         return [{"label": "", "value": ""}], [{"label": "", "value": ""}], [{"label": "", "value": ""}], [{"label": "", "value": ""}]
+
+
+@app.callback(
+    Output("textarea_sql", "value"),
+    Output("dd_tables", "value"),
+    Output("dd_columns", "value"),
+    Output("condition_dd_columns_1", "value"),
+    Output("condition_condition_1", "value"),
+    Output("condition_input_1", "value"),
+    Output("dd_and_or_1", "value"),
+    Output("condition_dd_columns_2", "value"),
+    Output("condition_condition_2", "value"),
+    Output("condition_input_2", "value"),
+    Output("dd_and_or_2", "value"),
+    Output("condition_dd_columns_3", "value"),
+    Output("condition_condition_3", "value"),
+    Output("condition_input_3", "value"),
+    Output("dd_and_or_3", "value"),
+    Input("clear", "n_clicks")
+)
+def func_clear_all(n_clicks):
+    """
+    清除输入
+    :param n_clicks:
+    :return:
+    """
+    logger.info(f"清除输入：{n_clicks}")
+
+    return None, None, None, None, None, None, None, None, None, None, None, None, None, None, None
+
+
+@app.callback(
+    Output("download_result", "data"),
+    Input("button_download", "n_clicks"),
+    Input("table_query_result", "data"),
+    prevent_initial_call=True,
+)
+def func_download_result(n_clicks, data):
+    ctx = dash.callback_context
+    if not ctx.triggered:
+        button_id = 'No clicks yet'
+    else:
+        button_id = ctx.triggered[0]['prop_id'].split('.')[0]
+        if button_id == "button_download":
+            logger.info(f"结果导出：{n_clicks}")
+            time_now = datetime.now().strftime("%Y%m%d%H%M%S")
+            df = pd.DataFrame(data)
+            return dcc.send_data_frame(df.to_csv, time_now + ".csv", index=False)
