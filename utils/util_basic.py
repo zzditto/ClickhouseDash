@@ -8,10 +8,9 @@
 """
 import logging
 import logging.handlers as lh
-import platform
-import socket
-from pathlib import PurePath, PureWindowsPath, PurePosixPath, Path
 from configparser import ConfigParser
+from pathlib import PurePath
+
 from utils.constant import Constant
 
 
