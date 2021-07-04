@@ -8,10 +8,9 @@
 """
 import logging
 import logging.handlers as lh
-import platform
-import socket
-from pathlib import PurePath, PureWindowsPath, PurePosixPath
 from configparser import ConfigParser
+from pathlib import PurePath
+
 from utils.constant import Constant
 
 
@@ -22,21 +21,10 @@ class UtilBasic(object):
     def func_project_path(cls):
         """
         获取project路径
+        注： 如需使用azkaban或其他调度工具运行任务时，最好是填写绝对路径。
         :return:
         """
-        system_str = platform.system().lower()
-        if system_str == "windows":
-            path = r"D:\8_JYQC\PycharmCode\clickhouse_dash"
-            return PureWindowsPath(path)
-        else:
-            hostname = socket.gethostname()
-            if hostname == "M2-SH1":
-                path = "/home/omnivoice/lwz/clickhouse_dash"
-            elif hostname == "zzditto-aliyun":
-                path = "/home/zz/project/clickhouse_dash"
-            else:
-                raise ValueError("当前程序只在本地和160上运行")
-            return PurePosixPath(path)
+        return PurePath(__file__).parent.parent
 
     @classmethod
     def func_conf(cls, name_config):
