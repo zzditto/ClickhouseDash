@@ -21,20 +21,22 @@ clickhouse之中存储着多个数据表结合的一张大宽表，或多张表�
 对于非程序员来说，可以通过选择参数，设置条件的方式查询；    
 同时，应对于多种不同的需求，可将对应的需求sql语句封装好，可通过设置参数之后直接调用来获取结果。   
 
-此clickhouse可视化工具便是以此为基本需求而开发，功能尚且简单，但也能满足基本使用，Dash对构建强大的web来说还是有些吃力。    
+注：此clickhouse可视化工具便是以此为基本需求而开发，功能尚且简单，但也能满足基本使用，Dash对构建强大的web来说还是有些吃力。    
 
 ## 可视化工具介绍
 
-语言：python   
-主模块：Dash    
+语言：python      
+主模块：Dash     
 使用展示：   
+![操作示例](操作示例.gif)
 
 ## 使用教程
 
 1. `git clone https://gitee.com/zzditto/clickhouse_dash.git`
 2. `pipenv install`
 3. `pipenv shell`
-4. 修改
-5. `python index.py`
-6. web访问：`http://127.0.0.1:8050/`
+4. `python index.py`
+5. web访问：`http://127.0.0.1:8050/`
 
+## 存在问题
+1. 数据的字段名尚且不能获取到正确的名称，暂用0,1,2..替代
