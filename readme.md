@@ -34,6 +34,7 @@ clickhouse之中存储着多个数据表结合的一张大宽表，或多张表�
 1. `git clone https://gitee.com/zzditto/clickhouse_dash.git`
 2. `pipenv install`
 3. `pipenv shell`
-4. `python index.py`
-5. web访问：`http://127.0.0.1:8050/`
+4. 修改
+5. `python index.py`
+6. web访问：`http://127.0.0.1:8050/`
 
