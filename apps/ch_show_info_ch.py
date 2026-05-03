@@ -8,16 +8,14 @@ import json
 import os
 from datetime import datetime, timedelta
 
-import dash_core_components as dcc
-import dash_html_components as html
-import dash_table
+from dash import html, dcc, dash_table
 import pandas as pd
 import plotly.express as px
 from dash.dependencies import Input, Output, State
 from pandas import DataFrame
 import dash_bootstrap_components as dbc
 import re
-from clickhouse_driver import Client, errors
+
 from app import app
 from pathlib import PurePath
 import configparser
@@ -50,32 +48,32 @@ send_receive_timeout = config.getint("CLICKHOUSE", "send_receive_timeout")
 client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=password, database=database)
 
 # 数据库连接信息 表单
-host = dbc.FormGroup([
-    dbc.Label("Host", width=4),
+host = dbc.Row([
+    dbc.Col(dbc.Label("Host"), width=4),
     dbc.Col(dbc.Input(type='text', value=host, id="host_connect"), width=8)
-], row=True)
+], className="mb-3")
 
-port = dbc.FormGroup([
-    dbc.Label("Port", width=4),
+port = dbc.Row([
+    dbc.Col(dbc.Label("Port"), width=4),
     dbc.Col(dbc.Input(type='text', value=port, id="port_connect"), width=8)
-], row=True)
+], className="mb-3")
 
-user = dbc.FormGroup([
-    dbc.Label("Name", width=4),
+user = dbc.Row([
+    dbc.Col(dbc.Label("Name"), width=4),
     dbc.Col(dbc.Input(type='text', value=user, id="name_connect"), width=8)
-], row=True)
-password = dbc.FormGroup([
-    dbc.Label("Password", width=4),
+], className="mb-3")
+password = dbc.Row([
+    dbc.Col(dbc.Label("Password"), width=4),
     dbc.Col(dbc.Input(type='password', value=password, id="password_connect"), width=8)
-], row=True)
-database = dbc.FormGroup([
-    dbc.Label("DataBase", width=4),
+], className="mb-3")
+database = dbc.Row([
+    dbc.Col(dbc.Label("DataBase"), width=4),
     dbc.Col(dbc.Input(type='text', value=database, id="database_connect"), width=8)
-], row=True)
+], className="mb-3")
 
-button_clear_submit = dbc.FormGroup([
+button_clear_submit = dbc.Row([
     dbc.Col(dbc.Button("确认", color="primary", id="submit_connect", style={"width": "100%"}), style={"textAlign": "right"})
-], row=True)
+])
 
 # 主视图
 layout = html.Div([

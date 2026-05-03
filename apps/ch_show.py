@@ -9,16 +9,14 @@ import json
 import os
 from datetime import datetime, timedelta
 
-import dash_core_components as dcc
-import dash_html_components as html
-import dash_table
+from dash import html, dcc, dash_table
 import pandas as pd
 import plotly.express as px
 from dash.dependencies import Input, Output, State
 from pandas import DataFrame
 import dash_bootstrap_components as dbc
 import re
-from clickhouse_driver import Client
+
 from app import app
 from pathlib import PurePath
 import configparser

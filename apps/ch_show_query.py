@@ -9,16 +9,14 @@ import dash
 import os
 from datetime import datetime, timedelta
 
-import dash_core_components as dcc
-import dash_html_components as html
-import dash_table
+from dash import html, dcc, dash_table
 import pandas as pd
 import plotly.express as px
 from dash.dependencies import Input, Output, State
 from pandas import DataFrame
 import dash_bootstrap_components as dbc
 import re
-from clickhouse_driver import Client
+
 from app import app
 from pathlib import PurePath
 import configparser
@@ -66,12 +64,12 @@ layout = html.Div([
     dbc.Alert(id="alert_query", children="", color="", duration=3000, is_open=False),
 
     # sql模块
-    html.H4([dbc.Badge("SQL", className="ml-1", pill=True, color="primary")]),
-    dbc.Textarea(className="mb-3", placeholder="请输入sql", id='textarea_sql', style={'width': '100%', 'height': 100}, bs_size="md"),
+    html.H4([dbc.Badge("SQL", className="ms-1", pill=True, color="primary")]),
+    dbc.Textarea(className="mb-3", placeholder="请输入sql", id='textarea_sql', style={'width': '100%', 'height': 100}, size="md"),
     html.Hr(),
 
     # 选择模块
-    html.H4([dbc.Badge("参数", className="ml-1", pill=True, color="primary")]),
+    html.H4([dbc.Badge("参数", className="ms-1", pill=True, color="primary")]),
 
     # 基本信息选择
     dbc.Row([
@@ -117,7 +115,7 @@ layout = html.Div([
                         )
                     ]),
                     dbc.Col([
-                        dbc.Input(type="text", bs_size="lg", id="condition_input_1"),
+                        dbc.Input(type="text", size="lg", id="condition_input_1"),
                     ]),
                     dbc.Col([
                         dcc.Dropdown(
@@ -155,7 +153,7 @@ layout = html.Div([
                         )
                     ]),
                     dbc.Col([
-                        dbc.Input(type="text", bs_size="lg", id="condition_input_2"),
+                        dbc.Input(type="text", size="lg", id="condition_input_2"),
                     ]),
                     dbc.Col([
                         dcc.Dropdown(
@@ -193,7 +191,7 @@ layout = html.Div([
                         )
                     ]),
                     dbc.Col([
-                        dbc.Input(type="text", bs_size="lg", id="condition_input_3"),
+                        dbc.Input(type="text", size="lg", id="condition_input_3"),
                     ]),
                     dbc.Col([
                         dcc.Dropdown(
@@ -226,10 +224,10 @@ layout = html.Div([
             ),
         ], width=2),
         dbc.Col([
-            dbc.Button("清除输入", outline=True, color="primary", className="mr-1", id="clear"),
-            dbc.Button("查询结果", outline=True, color="primary", className="mr-1", id="query", type="submit"),
+            dbc.Button("清除输入", outline=True, color="primary", className="me-1", id="clear"),
+            dbc.Button("查询结果", outline=True, color="primary", className="me-1", id="query", type="submit"),
             html.Span([
-                dbc.Button("结果导出", outline=True, color="primary", className="mr-1", id="button_download"),
+                dbc.Button("结果导出", outline=True, color="primary", className="me-1", id="button_download"),
                 dcc.Download(id="download_result")
             ])
 

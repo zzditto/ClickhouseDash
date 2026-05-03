@@ -8,8 +8,7 @@ import sys
 
 sys.path.append("/home/zz/project/project_training/")
 import dash_bootstrap_components as dbc
-import dash_html_components as html
-import dash_core_components as dcc
+from dash import html, dcc
 from dash.dependencies import Input, Output, State
 from app import app
 from apps import ch_show
@@ -24,7 +23,7 @@ nav = dbc.Nav([
 navbar = dbc.Navbar([
     html.A(dbc.Row([
         dbc.Col(html.Img(src="/static/tangerine.png", height="30px")),
-    ], align="center", no_gutters=True), href="#"),
+    ], align="center", className="g-0"), href="#"),
     dbc.NavbarToggler(id="navbar-toggler"),
     dbc.Collapse(nav, id="navbar-collapse", navbar=True),
 ])
@@ -68,4 +67,4 @@ def display_page(pathname):
 
 
 if __name__ == '__main__':
-    app.run_server(debug=True)
+    app.run(debug=True)
