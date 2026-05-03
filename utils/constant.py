@@ -5,16 +5,11 @@
 @Description: 常量
 """
 
+# 文件目录
+APPS = "apps"
+CONF = "conf"
+DATA = "data"
+LOG = "log"
 
-class Constant(object):
-    # 文件目录
-    APPS = "apps"
-    CONF = "conf"
-    DATA = "data"
-    LOG = "log"
-
-    # 项目名称
-    CLICKHOUSE_DASH = "clickhouse_dash"
-
-    # 配置文件名称
-    CLICKHOUSE_DASH_2 = "clickhouse_dash_2"
+# 项目名称 / 配置文件名称
+CLICKHOUSE_DASH = "clickhouse_dash"

@@ -4,9 +4,6 @@
 @File: index.py
 @Description: 
 """
-import sys
-
-sys.path.append("/home/zz/project/project_training/")
 import dash_bootstrap_components as dbc
 from dash import html, dcc
 from dash.dependencies import Input, Output, State
@@ -26,7 +23,7 @@ navbar = dbc.Navbar([
     ], align="center", className="g-0"), href="#"),
     dbc.NavbarToggler(id="navbar-toggler"),
     dbc.Collapse(nav, id="navbar-collapse", navbar=True),
-])
+], color="primary")
 
 # 页面整体 布局
 app.layout = dbc.Container([

@@ -4,59 +4,107 @@
 @File: ch_show_query.py
 @Description: 中间部分，数据查询和展示部分
 """
-import json
-import dash
-import os
-from datetime import datetime, timedelta
-
-from dash import html, dcc, dash_table
-import pandas as pd
-import plotly.express as px
-from dash.dependencies import Input, Output, State
-from pandas import DataFrame
-import dash_bootstrap_components as dbc
 import re
+import uuid
+
+import dash
+from dash import html, dcc, dash_table
+from dash.dependencies import Input, Output, State
+import pandas as pd
+import dash_bootstrap_components as dbc
 
 from app import app
-from pathlib import PurePath
-import configparser
-
-from utils.constant import Constant
-from utils.util_basic import UtilBasic
+from utils.constant import CLICKHOUSE_DASH
+from utils.util_basic import get_conf, get_logger
 from utils.util_clickhouse import UtilClickHouse
 
-# 基本参数
-# file_name
-file_name = os.path.basename(__file__).split(".")[0]
+logger = get_logger(__name__)
 
-# 获取工具类对象
-obj_const = Constant()
-obj_util_basic = UtilBasic()
-obj_util_ch = UtilClickHouse()
+config = get_conf(CLICKHOUSE_DASH)
+flag_num = config.getint("OTHER", "max_rows")
 
-# 获取logging，config，project_path
-path_project = obj_util_basic.func_project_path()
-logger = obj_util_basic.func_logging(file_name)
-config = obj_util_basic.func_conf(obj_const.CLICKHOUSE_DASH)
-config_2 = obj_util_basic.func_conf(obj_const.CLICKHOUSE_DASH_2)
+# SQL语句白名单：只允许只读操作
+ALLOWED_SQL_PREFIXES = re.compile(
+    r"^\s*(SELECT|SHOW|DESCRIBE|EXPLAIN|WITH)\b",
+    re.IGNORECASE
+)
 
-# 获取ch参数
-host = config.get("CLICKHOUSE", "host")
-port = config.getint("CLICKHOUSE", "port")
-user = config.get("CLICKHOUSE", "user")
-password = config.get("CLICKHOUSE", "password")
-database = config.get("CLICKHOUSE", "database")
-send_receive_timeout = config.getint("CLICKHOUSE", "send_receive_timeout")
+# 合法标识符：字母、数字、下划线、点号
+VALID_IDENTIFIER = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_.]*$")
 
-# 获取限制条数
-flag_num = config_2.getint("OTHER", "flag_num")
+# 条件行的运算符选项
+CONDITION_OPTIONS = [
+    {'label': '>', 'value': '>'},
+    {'label': '=', 'value': '='},
+    {'label': '<', 'value': '<'},
+    {'label': '>=', 'value': '>='},
+    {'label': '<=', 'value': '<='},
+]
 
-# 获取clickhouse 连接
-client_ch = obj_util_ch.func_client(host=host, port=port, user=user, password=password, database=database)
+AND_OR_OPTIONS = [
+    {'label': 'and', 'value': 'and'},
+    {'label': 'or', 'value': 'or'},
+]
 
-# 获取所有的数据表
-lst_tables_source = client_ch.execute("show tables;")
-lst_tables = [str(i).replace(r"('", "").replace(r"',)", "") for i in lst_tables_source]
+
+def _build_condition_row(row_index, hidden=False):
+    """构建一行条件选择UI"""
+    return html.Div([
+        dbc.Row([
+            dbc.Col([dcc.Dropdown(id=f"condition_dd_columns_{row_index}", placeholder="字段")]),
+            dbc.Col([dcc.Dropdown(id=f"condition_condition_{row_index}", options=CONDITION_OPTIONS, placeholder="条件")]),
+            dbc.Col([dbc.Input(type="text", size="lg", id=f"condition_input_{row_index}")]),
+            dbc.Col([dcc.Dropdown(id=f"dd_and_or_{row_index}", options=AND_OR_OPTIONS, placeholder="与或")], width=2),
+        ], align="center"),
+    ], style={"marginTop": "5px"} if row_index > 1 else {}, hidden=hidden, id=f"div_row_{row_index}")
+
+
+def _get_client():
+    """懒初始化：每次回调时从配置创建新的ClickHouse连接"""
+    cfg = get_conf(CLICKHOUSE_DASH)
+    return UtilClickHouse.func_client(
+        host=cfg.get("CLICKHOUSE", "host"),
+        port=cfg.getint("CLICKHOUSE", "port"),
+        user=cfg.get("CLICKHOUSE", "user"),
+        password=cfg.get("CLICKHOUSE", "password"),
+        database=cfg.get("CLICKHOUSE", "database"),
+    )
+
+
+def _validate_sql(sql_text):
+    """校验SQL语句是否为安全的只读操作，返回 (is_valid, error_msg)"""
+    if not sql_text or not sql_text.strip():
+        return False, "sql为空"
+    if not ALLOWED_SQL_PREFIXES.match(sql_text):
+        return False, "仅允许 SELECT/SHOW/DESCRIBE/EXPLAIN 语句"
+    return True, None
+
+
+def _execute_query(sql, params=None):
+    """执行查询并返回 (columns, data, error_msg)。error_msg为None表示成功。"""
+    client = _get_client()
+    try:
+        if params:
+            lst_result, col_names = client.execute(sql, parameters=params)
+        else:
+            lst_result, col_names = client.execute(sql)
+
+        if not lst_result:
+            return [], [], None
+
+        df = pd.DataFrame(lst_result, columns=col_names)
+        for col in df.columns:
+            if df[col].dtype == object and len(df) > 0 and isinstance(df[col].iloc[0], uuid.UUID):
+                df[col] = df[col].astype(str)
+        columns = [{"name": str(i), "id": str(i)} for i in df.columns.tolist()]
+        data = df.to_dict("records")
+        return columns, data, None
+    except Exception as e:
+        logger.error(f"查询失败: {e}")
+        return [], [], str(e)
+    finally:
+        client.close()
+
 
 # 主视图
 layout = html.Div([
@@ -65,7 +113,10 @@ layout = html.Div([
 
     # sql模块
     html.H4([dbc.Badge("SQL", className="ms-1", pill=True, color="primary")]),
-    dbc.Textarea(className="mb-3", placeholder="请输入sql", id='textarea_sql', style={'width': '100%', 'height': 100}, size="md"),
+    dbc.Textarea(
+        className="mb-3", placeholder="请输入sql",
+        id='textarea_sql', style={'width': '100%', 'height': 100}, size="md"
+    ),
     html.Hr(),
 
     # 选择模块
@@ -74,138 +125,19 @@ layout = html.Div([
     # 基本信息选择
     dbc.Row([
         dbc.Col([
-            dcc.Dropdown(
-                id="dd_tables",
-                options=[{"label": i, "value": i} for i in lst_tables],
-                placeholder="数据表",
-            )
+            dcc.Dropdown(id="dd_tables", placeholder="数据表")
         ], width=3),
         dbc.Col([
-            dcc.Dropdown(
-                id="dd_columns",
-                placeholder="字段选择",
-                multi=True
-            )
+            dcc.Dropdown(id="dd_columns", placeholder="字段选择", multi=True)
         ]),
     ]),
+
     dbc.Card([
         dbc.CardHeader("条件选择"),
         dbc.CardBody([
-            html.Div([
-
-                # 条件选择 第一行
-                dbc.Row([
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_dd_columns_1",
-                            placeholder="字段",
-                        )
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_condition_1",
-                            options=[
-                                {'label': '>', 'value': '>'},
-                                {'label': '=', 'value': '='},
-                                {'label': '<', 'value': '<'},
-                                {'label': '>=', 'value': '>='},
-                                {'label': '<=', 'value': '<='},
-                            ],
-                            placeholder="条件",
-                        )
-                    ]),
-                    dbc.Col([
-                        dbc.Input(type="text", size="lg", id="condition_input_1"),
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="dd_and_or_1",
-                            options=[
-                                {'label': 'and', 'value': "and"},
-                                {'label': 'or', 'value': "or"},
-                            ],
-                            placeholder="与或",
-                        )
-                    ], width=2),
-                ], align="center"),
-            ]),
-
-            html.Div([
-                # 第二行
-                dbc.Row([
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_dd_columns_2",
-                            placeholder="字段",
-                        )
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_condition_2",
-                            options=[
-                                {'label': '>', 'value': '>'},
-                                {'label': '=', 'value': '='},
-                                {'label': '<', 'value': '<'},
-                                {'label': '>=', 'value': '>='},
-                                {'label': '<=', 'value': '<='},
-                            ],
-                            placeholder="条件",
-                        )
-                    ]),
-                    dbc.Col([
-                        dbc.Input(type="text", size="lg", id="condition_input_2"),
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="dd_and_or_2",
-                            options=[
-                                {'label': 'and', 'value': 'and'},
-                                {'label': 'or', 'value': 'or'},
-                            ],
-                            placeholder="与或",
-                        )
-                    ], width=2),
-                ], align="center"),
-            ], style={"marginTop": "5px"}, hidden=True, id="div_row_2"),
-
-            html.Div([
-                # 第三行
-                dbc.Row([
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_dd_columns_3",
-                            placeholder="字段",
-                        )
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="condition_condition_3",
-                            options=[
-                                {'label': '>', 'value': '>'},
-                                {'label': '=', 'value': '='},
-                                {'label': '<', 'value': '<'},
-                                {'label': '>=', 'value': '>='},
-                                {'label': '<=', 'value': '<='},
-                            ],
-                            placeholder="条件",
-                        )
-                    ]),
-                    dbc.Col([
-                        dbc.Input(type="text", size="lg", id="condition_input_3"),
-                    ]),
-                    dbc.Col([
-                        dcc.Dropdown(
-                            id="dd_and_or_3",
-                            options=[
-                                {'label': 'and', 'value': 'and'},
-                                {'label': 'or', 'value': 'or'},
-                            ],
-                            placeholder="与或",
-                        )
-                    ], width=2),
-                ], align="center"),
-            ], style={"marginTop": "5px"}, id="div_row_3", hidden=True),
-
+            _build_condition_row(1),
+            _build_condition_row(2, hidden=True),
+            _build_condition_row(3, hidden=True),
         ])
     ], style={"marginTop": "10px"}),
 
@@ -230,172 +162,148 @@ layout = html.Div([
                 dbc.Button("结果导出", outline=True, color="primary", className="me-1", id="button_download"),
                 dcc.Download(id="download_result")
             ])
-
         ], width=10)
     ], align="center", style={"textAlign": "right"}),
     html.Br(),
 
     # 数据展示区域
     html.Div([
+        html.Div(id="query_result_info", style={"marginBottom": "5px", "color": "#666"}),
         dash_table.DataTable(
             id="table_query_result",
-            page_size=10,
+            page_action='native',
+            page_size=20,
+            page_current=0,
             sort_action='native',
             fixed_rows={'headers': True},
             filter_action='native',
-            style_table={
-                'height': 500,
-            },
+            style_table={'height': 500},
             style_data={
                 'width': '150px', 'minWidth': '150px', 'maxWidth': '150px',
                 'overflow': 'hidden',
                 'textOverflow': 'ellipsis',
-            }
+            },
+            style_header={
+                'backgroundColor': '#f8f9fa',
+                'fontWeight': 'bold',
+            },
         )
     ])
-
 ])
 
 
-# 数据处理
-# sql 区域，获取输入的sql，查询clickhouse数据，返回df
 @app.callback(
     Output("table_query_result", "columns"),
     Output("table_query_result", "data"),
     Output("alert_query", "children"),
     Output("alert_query", "color"),
     Output("alert_query", "is_open"),
+    Output("query_result_info", "children"),
     Input("query", "n_clicks"),
     State("textarea_sql", "value"),
     State("alert_query", "is_open"),
-    # 参数选择模块，输入的参数
-    # 1. flag_sql_choice, 选择sql还是参数
     State("flag_sql_choice", "value"),
-    State("dd_tables", "value"),  # 数据表
-    State("dd_columns", "value"),  # 字段列表
-    State("condition_dd_columns_1", "value"),  # 条件选择第一行， 字段
-    State("condition_condition_1", "value"),  # 条件选择第一行， 条件
-    State("condition_input_1", "value"),  # 条件选择第一行， input
-    State("dd_and_or_1", "value"),  # 条件选择第一行， 与或
-    State("condition_dd_columns_2", "value"),  # 条件选择第二行， 字段
-    State("condition_condition_2", "value"),  # 条件选择第二行， 条件
-    State("condition_input_2", "value"),  # 条件选择第二行， input
-    State("dd_and_or_2", "value"),  # 条件选择第一行， 与或
-    State("condition_dd_columns_3", "value"),  # 条件选择第三行， 字段
-    State("condition_condition_3", "value"),  # 条件选择第三行， 条件
-    State("condition_input_3", "value"),  # 条件选择第三行， input
+    State("dd_tables", "value"),
+    State("dd_columns", "value"),
+    State("condition_dd_columns_1", "value"),
+    State("condition_condition_1", "value"),
+    State("condition_input_1", "value"),
+    State("dd_and_or_1", "value"),
+    State("condition_dd_columns_2", "value"),
+    State("condition_condition_2", "value"),
+    State("condition_input_2", "value"),
+    State("dd_and_or_2", "value"),
+    State("condition_dd_columns_3", "value"),
+    State("condition_condition_3", "value"),
+    State("condition_input_3", "value"),
 )
-def func_query_ch(n_clicks, textarea_sql, is_open, flag_sql_choice, dd_tables, dd_columns, condition_dd_columns_1, condition_condition_1, condition_input_1, dd_and_or_1, condition_dd_columns_2,
-                  condition_condition_2, condition_input_2, dd_and_or_2, condition_dd_columns_3, condition_condition_3, condition_input_3):
-    """
-    根据sql或者选择的条件，查询ch，并返回数据
-    :param dd_and_or_2:
-    :param dd_and_or_1:
-    :param condition_input_3:
-    :param condition_condition_3:
-    :param condition_dd_columns_3:
-    :param condition_input_2:
-    :param condition_condition_2:
-    :param condition_dd_columns_2:
-    :param condition_input_1:
-    :param condition_condition_1:
-    :param condition_dd_columns_1:
-    :param dd_columns:
-    :param dd_tables:
-    :param flag_sql_choice:
-    :param is_open:
-    :param n_clicks:
-    :param textarea_sql:
-    :return:
-    """
-    logger.info(f"查询按钮点击次数：{n_clicks}")
+def func_query_ch(n_clicks, textarea_sql, is_open, flag_sql_choice, dd_tables, dd_columns,
+                  c_col_1, c_op_1, c_val_1, and_or_1,
+                  c_col_2, c_op_2, c_val_2, and_or_2,
+                  c_col_3, c_op_3, c_val_3):
+    """根据sql或者选择的条件，查询clickhouse并返回数据"""
 
-    return_columns = None
-    return_data = None
+    error_prefix = [], [],
 
     if flag_sql_choice == "sql":
-        if textarea_sql is not None:
-            logger.info("使用SQL类型查询")
-            try:
-                if "limit" not in textarea_sql:
-                    textarea_sql = str(textarea_sql).replace(";", "") + " limit " + str(flag_num)
-                logger.info(f"SQL: {textarea_sql}")
-                lst_ch_result = client_ch.execute(textarea_sql)
-                if len(lst_ch_result) > flag_num:
-                    df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
-                else:
-                    df_ch_result = pd.DataFrame(lst_ch_result)
-                return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
-                return_data = df_ch_result.to_dict("records")
+        # SQL模式
+        is_valid, err_msg = _validate_sql(textarea_sql)
+        if not is_valid:
+            return *error_prefix, err_msg, "danger", not is_open, ""
 
-                if n_clicks:
-                    return return_columns, return_data, "查询成功", "success", not is_open
-                return return_columns, return_data, "查询成功", "success", is_open,
-            except Exception as e:
-                logger.error("sql语句错误")
-                logger.error(e)
-                if n_clicks:
-                    return return_columns, return_data, "查询失败", "danger", not is_open
-                return return_columns, return_data, "查询失败", "danger", is_open
-        else:
-            logger.info("SQL为空")
-            if n_clicks:
-                return return_columns, return_data, "sql为空", "danger", not is_open
-            return return_columns, return_data, "sql为空", "danger", is_open
+        sql = textarea_sql.strip().rstrip(";")
+        if "limit" not in sql.lower():
+            sql += f" LIMIT {flag_num}"
+
+        logger.info(f"SQL查询: {sql}")
+        columns, data, error = _execute_query(sql)
+
+        if error:
+            return *error_prefix, f"查询失败: {error}", "danger", not is_open, ""
+        row_count = len(data)
+        info = f"共 {row_count} 条记录"
+        return columns, data, "查询成功", "success", not is_open, info
+
     else:
-        if dd_tables:
-            if dd_columns:
-                if dd_columns == r"*":
-                    sql_result = f"select * from {dd_tables};"
-                else:
-                    if condition_dd_columns_1 and condition_condition_1 and condition_input_1:
-                        if dd_and_or_1 and condition_dd_columns_2 and condition_condition_2 and condition_input_2:
-                            if dd_and_or_2 and condition_dd_columns_3 and condition_condition_3 and condition_input_3:
-                                sql_result = f"select {','.join(dd_columns)} from {dd_tables} where {condition_dd_columns_1} {condition_condition_1} '{condition_input_1}' {dd_and_or_1} {condition_dd_columns_2} {condition_condition_2} '{condition_input_2}' {dd_and_or_2} {condition_dd_columns_3} {condition_condition_3} '{condition_input_3}'"
-                            else:
-                                sql_result = f"select {','.join(dd_columns)} from {dd_tables} where {condition_dd_columns_1} {condition_condition_1} '{condition_input_1}' {dd_and_or_1} {condition_dd_columns_2} {condition_condition_2} '{condition_input_2}'"
+        # 参数模式
+        conditions = [
+            (c_col_1, c_op_1, c_val_1, and_or_1),
+            (c_col_2, c_op_2, c_val_2, and_or_2),
+            (c_col_3, c_op_3, c_val_3, None),
+        ]
 
-                        else:
-                            sql_result = f"select {','.join(dd_columns)} from {dd_tables} where {condition_dd_columns_1} {condition_condition_1} '{condition_input_1}'"
+        if not dd_tables:
+            return *error_prefix, "未选择数据表", "danger", not is_open, ""
+        if not dd_columns:
+            return *error_prefix, "未选择字段", "danger", not is_open, ""
 
-                    else:
-                        sql_result = f"select {','.join(dd_columns)} from {dd_tables};"
+        # 校验标识符合法性
+        if not VALID_IDENTIFIER.match(dd_tables):
+            return *error_prefix, "数据表名称不合法", "danger", not is_open, ""
 
-                logger.info(f"参数选择sql：{sql_result}")
-
-                try:
-
-                    if "limit" not in sql_result:
-                        sql_result = str(sql_result).replace(";", "") + " limit " + str(flag_num)
-                    lst_ch_result = client_ch.execute(sql_result)
-                    if len(lst_ch_result) > flag_num:
-                        df_ch_result = pd.DataFrame(lst_ch_result[0:flag_num])
-                    else:
-                        df_ch_result = pd.DataFrame(lst_ch_result)
-                    return_columns = [{"name": str(i), "id": str(i)} for i in df_ch_result.columns.tolist()]
-                    return_data = df_ch_result.to_dict("records")
-
-                    if n_clicks:
-                        return return_columns, return_data, "查询成功", "success", not is_open
-                    return return_columns, return_data, "查询成功", "success", is_open,
-                except Exception as e:
-                    logger.error("sql语句错误")
-                    logger.error(e)
-                    if n_clicks:
-                        return return_columns, return_data, "查询失败", "danger", not is_open
-                    return return_columns, return_data, "查询失败", "danger", is_open
-
-            else:
-                logger.info("未选择字段")
-                if n_clicks:
-                    return return_columns, return_data, "未选择字段", "danger", not is_open
-                return return_columns, return_data, "未选择字段", "danger", is_open
-
+        # 构建SQL
+        if "*" in dd_columns:
+            sql = f"SELECT * FROM {dd_tables}"
         else:
-            logger.info("未选择数据表")
-            if n_clicks:
-                return return_columns, return_data, "未选择数据表", "danger", not is_open
-            return return_columns, return_data, "未选择数据表", "danger", is_open
+            for col_name in dd_columns:
+                if not VALID_IDENTIFIER.match(col_name):
+                    return *error_prefix, f"字段名不合法: {col_name}", "danger", not is_open, ""
+            columns_str = ", ".join(dd_columns)
+            sql = f"SELECT {columns_str} FROM {dd_tables}"
+
+        # 构建WHERE子句（使用参数化查询防注入）
+        where_parts = []
+        query_params = []
+        for col, op, val, and_or in conditions:
+            if col and op and val is not None and str(val).strip():
+                if not VALID_IDENTIFIER.match(col):
+                    return *error_prefix, f"条件字段名不合法: {col}", "danger", not is_open, ""
+                where_parts.append((f"{col} {op} %s", and_or))
+                query_params.append(str(val))
+
+        if where_parts:
+            where_sql_parts = []
+            for j, (part, connector) in enumerate(where_parts):
+                where_sql_parts.append(part)
+                if j < len(where_parts) - 1 and connector:
+                    where_sql_parts.append(connector)
+            sql += " WHERE " + " ".join(where_sql_parts)
+
+        if "limit" not in sql.lower():
+            sql += f" LIMIT {flag_num}"
+
+        logger.info(f"参数查询: {sql}, params={query_params}")
+
+        if query_params:
+            columns, data, error = _execute_query(sql, params=query_params)
+        else:
+            columns, data, error = _execute_query(sql)
+
+        if error:
+            return *error_prefix, f"查询失败: {error}", "danger", not is_open, ""
+        row_count = len(data)
+        info = f"共 {row_count} 条记录"
+        return columns, data, "查询成功", "success", not is_open, info
 
 
 @app.callback(
@@ -406,12 +314,27 @@ def func_query_ch(n_clicks, textarea_sql, is_open, flag_sql_choice, dd_tables, d
 )
 def func_condition_hidden(dd_and_or_1, dd_and_or_2):
     if dd_and_or_1:
-        if dd_and_or_2:
-            return False, False
-        else:
-            return False, True
-    else:
-        return True, True
+        return False, bool(not dd_and_or_2)
+    return True, True
+
+
+@app.callback(
+    Output("dd_tables", "options"),
+    Input("url", "pathname"),
+)
+def func_get_tables(_pathname):
+    """页面加载时获取数据表列表"""
+    try:
+        client = _get_client()
+        try:
+            lst_result, _ = client.execute("show tables")
+            tables = [row[0] if isinstance(row, (list, tuple)) else str(row) for row in lst_result]
+            return [{"label": t, "value": t} for t in tables]
+        finally:
+            client.close()
+    except Exception as e:
+        logger.error(f"获取表列表失败: {e}")
+        return []
 
 
 @app.callback(
@@ -419,28 +342,30 @@ def func_condition_hidden(dd_and_or_1, dd_and_or_2):
     Output("condition_dd_columns_1", "options"),
     Output("condition_dd_columns_2", "options"),
     Output("condition_dd_columns_3", "options"),
-    Input("dd_tables", "value")
+    Input("dd_tables", "value"),
 )
 def func_get_columns(value):
-    """
-    根据表名获取对应表的字段
-    :param value:
-    :return:
-    """
-    database_use = config.get("CLICKHOUSE", "database")
+    """根据表名获取对应表的字段"""
+    if not value:
+        empty = [{"label": "", "value": ""}]
+        return empty, empty, empty, empty
 
-    if value:
-        logger.info(f"获取{value}表对应字段")
-        result_columns = client_ch.execute(f"select distinct name from system.columns where database='{database_use}' and table='{value}'")
-        df = pd.DataFrame(result_columns)
-        lst_columns = df.loc[:, 0].values.tolist()
+    database_use = get_conf(CLICKHOUSE_DASH).get("CLICKHOUSE", "database")
+    logger.info(f"获取{value}表对应字段")
 
-        lst_tmp = [{"label": i, "value": i} for i in lst_columns]
-        lst_tmp_1 = [{"label": "*", "value": "*"}] + lst_tmp
+    client = _get_client()
+    try:
+        result_columns, _ = client.execute(
+            "SELECT DISTINCT name FROM system.columns WHERE database=%s AND table=%s",
+            parameters=[database_use, value]
+        )
+        lst_columns = [row[0] if isinstance(row, (list, tuple)) else str(row) for row in result_columns]
+        column_options = [{"label": i, "value": i} for i in lst_columns]
+        column_options_with_star = [{"label": "*", "value": "*"}] + column_options
 
-        return lst_tmp_1, [{"label": i, "value": i} for i in lst_columns], [{"label": i, "value": i} for i in lst_columns], [{"label": i, "value": i} for i in lst_columns]
-    else:
-        return [{"label": "", "value": ""}], [{"label": "", "value": ""}], [{"label": "", "value": ""}], [{"label": "", "value": ""}]
+        return column_options_with_star, column_options, column_options, column_options
+    finally:
+        client.close()
 
 
 @app.callback(
@@ -459,17 +384,11 @@ def func_get_columns(value):
     Output("condition_condition_3", "value"),
     Output("condition_input_3", "value"),
     Output("dd_and_or_3", "value"),
-    Input("clear", "n_clicks")
+    Input("clear", "n_clicks"),
 )
 def func_clear_all(n_clicks):
-    """
-    清除输入
-    :param n_clicks:
-    :return:
-    """
-    logger.info(f"清除输入：{n_clicks}")
-
-    return None, None, None, None, None, None, None, None, None, None, None, None, None, None, None
+    """清除所有输入"""
+    return [None] * 15
 
 
 @app.callback(
@@ -481,11 +400,14 @@ def func_clear_all(n_clicks):
 def func_download_result(n_clicks, data):
     ctx = dash.callback_context
     if not ctx.triggered:
-        button_id = 'No clicks yet'
-    else:
-        button_id = ctx.triggered[0]['prop_id'].split('.')[0]
-        if button_id == "button_download":
-            logger.info(f"结果导出：{n_clicks}")
-            time_now = datetime.now().strftime("%Y%m%d%H%M%S")
-            df = pd.DataFrame(data)
-            return dcc.send_data_frame(df.to_csv, time_now + ".csv", index=False)
+        return dash.no_update
+
+    button_id = ctx.triggered[0]['prop_id'].split('.')[0]
+    if button_id == "button_download" and data:
+        logger.info(f"结果导出，行数: {len(data)}")
+        from datetime import datetime
+        time_now = datetime.now().strftime("%Y%m%d%H%M%S")
+        df = pd.DataFrame(data)
+        return dcc.send_data_frame(df.to_csv, time_now + ".csv", index=False)
+
+    return dash.no_update

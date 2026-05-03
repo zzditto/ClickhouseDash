@@ -4,16 +4,10 @@ version = "0.1.0"
 description = "ClickHouse Dash - A Dash-based dashboard for ClickHouse"
 requires-python = ">=3.9"
 dependencies = [
-    "sqlalchemy",
-    "faker",
     "pandas",
-    "pymysql",
     "dash",
     "dash-bootstrap-components",
     "clickhouse-connect>=0.15.1",
-    "dash-html-components>=2.0.0",
-    "dash-core-components>=2.0.0",
-    "dash-table>=5.0.0",
 ]
 
 [tool.uv]

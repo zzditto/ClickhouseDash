@@ -2,27 +2,11 @@
 @Author: LWZ
 @Datetime: 2021/6/23 17:49
 @File: ch_show.py
-@Description: 
+@Description: 主页面布局
 """
-
-import json
-import os
-from datetime import datetime, timedelta
-
-from dash import html, dcc, dash_table
-import pandas as pd
-import plotly.express as px
-from dash.dependencies import Input, Output, State
-from pandas import DataFrame
+from dash import html
 import dash_bootstrap_components as dbc
-import re
 
-from app import app
-from pathlib import PurePath
-import configparser
-from utils.constant import Constant
-from utils.util_basic import UtilBasic
-from utils.util_clickhouse import UtilClickHouse
 from apps.ch_show_info_ch import layout as left_info_ch_layout
 from apps.ch_show_query import layout as center_query_layout
 
